@@ -1,0 +1,424 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Stratus — Weather</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --sky-deep: #0a0f1e;
+    --accent: #5baaff;
+    --glass: rgba(255,255,255,0.06);
+    --glass-border: rgba(255,255,255,0.12);
+    --text-primary: #e8f0fe;
+    --text-secondary: rgba(232,240,254,0.55);
+    --text-muted: rgba(232,240,254,0.3);
+    --radius: 20px;
+  }
+
+  body { font-family: 'DM Sans', sans-serif; background: var(--sky-deep); min-height: 100vh; color: var(--text-primary); overflow-x: hidden; }
+
+  .bg-orb { position: fixed; border-radius: 50%; filter: blur(80px); opacity: 0.18; pointer-events: none; animation: drift 20s ease-in-out infinite alternate; }
+  .bg-orb-1 { width: 600px; height: 600px; background: #1e5cb3; top: -150px; left: -100px; }
+  .bg-orb-2 { width: 400px; height: 400px; background: #0d4a8a; bottom: -100px; right: -50px; animation-delay: -7s; }
+  .bg-orb-3 { width: 300px; height: 300px; background: #5baaff; top: 40%; left: 50%; animation-delay: -14s; }
+  @keyframes drift { from { transform: translate(0,0) scale(1); } to { transform: translate(30px,20px) scale(1.1); } }
+
+  .stars { position: fixed; inset: 0; pointer-events: none; overflow: hidden; }
+  .star { position: absolute; width: 2px; height: 2px; background: white; border-radius: 50%; animation: twinkle var(--dur) ease-in-out infinite alternate; opacity: 0; }
+  @keyframes twinkle { from { opacity: 0; } to { opacity: var(--max-op); } }
+
+  .app { position: relative; z-index: 1; max-width: 900px; margin: 0 auto; padding: 40px 24px 60px; min-height: 100vh; }
+
+  header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 48px; animation: fadeUp 0.6s ease both; }
+  .logo { font-family: 'DM Serif Display', serif; font-size: 1.8rem; letter-spacing: -0.03em; }
+  .logo span { color: var(--accent); font-style: italic; }
+  .tagline { font-size: 0.75rem; color: var(--text-secondary); letter-spacing: 0.12em; text-transform: uppercase; margin-top: 2px; }
+
+  .search-wrap { display: flex; gap: 12px; margin-bottom: 20px; animation: fadeUp 0.6s 0.1s ease both; }
+  .search-box { flex: 1; display: flex; align-items: center; background: var(--glass); border: 1px solid var(--glass-border); border-radius: 14px; padding: 0 20px; gap: 12px; transition: border-color 0.3s, background 0.3s; }
+  .search-box:focus-within { border-color: var(--accent); background: rgba(91,170,255,0.08); }
+  .search-box svg { color: var(--text-secondary); flex-shrink: 0; }
+  .search-box input { flex: 1; background: transparent; border: none; outline: none; color: var(--text-primary); font-family: 'DM Sans', sans-serif; font-size: 1rem; padding: 16px 0; }
+  .search-box input::placeholder { color: var(--text-muted); }
+
+  .btn { padding: 16px 24px; border-radius: 14px; border: none; cursor: pointer; font-family: 'DM Sans', sans-serif; font-size: 0.95rem; font-weight: 500; transition: all 0.2s; white-space: nowrap; }
+  .btn-primary { background: var(--accent); color: #0a0f1e; }
+  .btn-primary:hover { background: #78baff; transform: translateY(-1px); }
+  .btn-locate { background: var(--glass); border: 1px solid var(--glass-border); color: var(--text-primary); display: flex; align-items: center; gap: 8px; }
+  .btn-locate:hover { background: rgba(255,255,255,0.1); }
+
+  .data-banner { border-radius: 12px; padding: 10px 16px; font-size: 0.78rem; margin-bottom: 20px; display: none; align-items: center; gap: 8px; }
+  .data-banner.mock { background: rgba(255,170,50,0.08); border: 1px solid rgba(255,170,50,0.25); color: rgba(255,230,170,0.75); }
+  .data-banner.live { background: rgba(80,220,120,0.07); border: 1px solid rgba(80,220,120,0.3); color: rgba(180,255,200,0.75); }
+
+  .city-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 28px; animation: fadeUp 0.6s 0.15s ease both; }
+  .chip { padding: 6px 14px; border-radius: 30px; background: var(--glass); border: 1px solid var(--glass-border); font-size: 0.8rem; color: var(--text-secondary); cursor: pointer; transition: all 0.2s; }
+  .chip:hover { background: rgba(91,170,255,0.12); border-color: rgba(91,170,255,0.35); color: var(--text-primary); }
+
+  .main-card { background: var(--glass); border: 1px solid var(--glass-border); border-radius: 28px; padding: 40px; margin-bottom: 20px; display: none; backdrop-filter: blur(16px); animation: fadeUp 0.5s ease both; position: relative; overflow: hidden; }
+  .main-card.visible { display: block; }
+  .main-card::before { content: ''; position: absolute; top: 0; left: 0; right: 0; height: 1px; background: linear-gradient(90deg, transparent, rgba(91,170,255,0.6), transparent); }
+
+  .location-row { display: flex; align-items: flex-start; justify-content: space-between; margin-bottom: 32px; flex-wrap: wrap; gap: 12px; }
+  .location-name { font-family: 'DM Serif Display', serif; font-size: 2.4rem; line-height: 1.1; letter-spacing: -0.03em; }
+  .location-sub { font-size: 0.85rem; color: var(--text-secondary); margin-top: 4px; }
+  .local-time { text-align: right; font-size: 0.85rem; color: var(--text-secondary); }
+  .local-time strong { display: block; font-size: 1.4rem; color: var(--text-primary); font-weight: 300; }
+
+  .weather-hero { display: flex; align-items: center; gap: 28px; margin-bottom: 36px; flex-wrap: wrap; }
+  .weather-icon-wrap { width: 110px; height: 110px; background: rgba(91,170,255,0.12); border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 4.5rem; border: 1px solid rgba(91,170,255,0.2); animation: float 4s ease-in-out infinite; flex-shrink: 0; }
+  @keyframes float { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-8px); } }
+  .temp-big { font-family: 'DM Serif Display', serif; font-size: 5.5rem; line-height: 1; letter-spacing: -0.04em; }
+  .temp-big sup { font-size: 2rem; vertical-align: super; }
+  .condition-text { font-size: 1.1rem; color: var(--text-secondary); margin-top: 4px; font-weight: 300; }
+  .feels-like { font-size: 0.85rem; color: var(--text-muted); margin-top: 6px; }
+
+  .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 14px; margin-bottom: 24px; }
+  .stat-card { background: rgba(255,255,255,0.04); border: 1px solid var(--glass-border); border-radius: var(--radius); padding: 18px 20px; transition: transform 0.2s, background 0.2s; }
+  .stat-card:hover { transform: translateY(-2px); background: rgba(255,255,255,0.07); }
+  .stat-label { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.1em; color: var(--text-muted); margin-bottom: 8px; }
+  .stat-value { font-size: 1.35rem; font-weight: 500; }
+  .stat-unit { font-size: 0.8rem; color: var(--text-secondary); margin-left: 2px; }
+
+  .section-title { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.12em; color: var(--text-muted); margin-bottom: 14px; }
+  .forecast-row { display: grid; grid-template-columns: repeat(7, 1fr); gap: 10px; }
+  .forecast-day { background: rgba(255,255,255,0.04); border: 1px solid var(--glass-border); border-radius: 16px; padding: 14px 10px; text-align: center; transition: transform 0.2s, background 0.2s; }
+  .forecast-day:hover { transform: translateY(-3px); background: rgba(91,170,255,0.1); border-color: rgba(91,170,255,0.3); }
+  .forecast-day.today { border-color: rgba(91,170,255,0.4); background: rgba(91,170,255,0.08); }
+  .fc-day-name { font-size: 0.7rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.08em; margin-bottom: 8px; }
+  .fc-icon { font-size: 1.6rem; margin-bottom: 8px; }
+  .fc-max { font-size: 0.9rem; font-weight: 600; }
+  .fc-min { font-size: 0.78rem; color: var(--text-secondary); margin-top: 2px; }
+
+  .status-msg { text-align: center; padding: 60px 20px; color: var(--text-secondary); display: none; animation: fadeUp 0.4s ease both; }
+  .status-msg.visible { display: block; }
+  .status-msg .icon { font-size: 3rem; margin-bottom: 16px; }
+  .spinner { width: 36px; height: 36px; border: 3px solid rgba(91,170,255,0.2); border-top-color: var(--accent); border-radius: 50%; animation: spin 0.8s linear infinite; margin: 0 auto 16px; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  footer { text-align: center; margin-top: 40px; font-size: 0.75rem; color: var(--text-muted); animation: fadeUp 0.6s 0.3s ease both; }
+  footer a { color: var(--accent); text-decoration: none; }
+
+  @keyframes fadeUp { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: translateY(0); } }
+
+  @media (max-width: 600px) {
+    .temp-big { font-size: 4rem; }
+    .forecast-row { grid-template-columns: repeat(4, 1fr); }
+    .main-card { padding: 24px; }
+    .location-name { font-size: 1.8rem; }
+    .search-wrap { flex-wrap: wrap; }
+  }
+</style>
+</head>
+<body>
+<div class="stars" id="stars"></div>
+<div class="bg-orb bg-orb-1"></div>
+<div class="bg-orb bg-orb-2"></div>
+<div class="bg-orb bg-orb-3"></div>
+
+<div class="app">
+  <header>
+    <div>
+      <div class="logo">Str<span>atus</span></div>
+      <div class="tagline">Live Weather Intelligence</div>
+    </div>
+  </header>
+
+  <div class="search-wrap">
+    <div class="search-box">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+      <input type="text" id="locationInput" placeholder="Search city..." autocomplete="off"/>
+    </div>
+    <button class="btn btn-primary" onclick="searchByInput()">Search</button>
+    <button class="btn btn-locate" onclick="locateMe()">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 1v4M12 19v4M4.22 4.22l2.83 2.83M16.95 16.95l2.83 2.83M1 12h4M19 12h4M4.22 19.78l2.83-2.83M16.95 7.05l2.83-2.83"/></svg>
+      Locate
+    </button>
+  </div>
+
+  <div class="city-chips">
+    <span class="chip" onclick="loadCity('Bengaluru')">🇮🇳 Bengaluru</span>
+    <span class="chip" onclick="loadCity('Mumbai')">🇮🇳 Mumbai</span>
+    <span class="chip" onclick="loadCity('Delhi')">🇮🇳 Delhi</span>
+    <span class="chip" onclick="loadCity('London')">🇬🇧 London</span>
+    <span class="chip" onclick="loadCity('New York')">🇺🇸 New York</span>
+    <span class="chip" onclick="loadCity('Tokyo')">🇯🇵 Tokyo</span>
+    <span class="chip" onclick="loadCity('Dubai')">🇦🇪 Dubai</span>
+    <span class="chip" onclick="loadCity('Paris')">🇫🇷 Paris</span>
+    <span class="chip" onclick="loadCity('Sydney')">🇦🇺 Sydney</span>
+    <span class="chip" onclick="loadCity('Singapore')">🇸🇬 Singapore</span>
+  </div>
+
+  <div class="data-banner" id="dataBanner"></div>
+
+  <div class="status-msg" id="loadingMsg">
+    <div class="spinner"></div>
+    <p>Fetching weather data…</p>
+  </div>
+
+  <div class="status-msg" id="errorMsg">
+    <div class="icon">⚠️</div>
+    <p id="errorText">City not found.</p>
+  </div>
+
+  <div class="main-card" id="mainCard">
+    <div class="location-row">
+      <div>
+        <div class="location-name" id="cityName">—</div>
+        <div class="location-sub" id="countryName">—</div>
+      </div>
+      <div class="local-time">
+        <span>Local Time</span>
+        <strong id="localTime">—</strong>
+        <div id="localDate" style="font-size:0.8rem;color:var(--text-muted);margin-top:2px;"></div>
+      </div>
+    </div>
+    <div class="weather-hero">
+      <div class="weather-icon-wrap" id="weatherIcon">🌤</div>
+      <div>
+        <div class="temp-big" id="tempDisplay">—<sup>°C</sup></div>
+        <div class="condition-text" id="conditionText">—</div>
+        <div class="feels-like" id="feelsLike">Feels like —</div>
+      </div>
+    </div>
+    <div class="stats-grid">
+      <div class="stat-card"><div class="stat-label">💧 Humidity</div><div class="stat-value" id="humidity">—</div></div>
+      <div class="stat-card"><div class="stat-label">💨 Wind Speed</div><div class="stat-value" id="windSpeed">—</div></div>
+      <div class="stat-card"><div class="stat-label">🧭 Wind Dir.</div><div class="stat-value" id="windDir">—</div></div>
+      <div class="stat-card"><div class="stat-label">👁 Visibility</div><div class="stat-value" id="visibility">—</div></div>
+      <div class="stat-card"><div class="stat-label">☁️ Cloud Cover</div><div class="stat-value" id="clouds">—</div></div>
+      <div class="stat-card"><div class="stat-label">🌧 Precipitation</div><div class="stat-value" id="precip">—</div></div>
+    </div>
+    <div class="section-title">7-Day Forecast</div>
+    <div class="forecast-row" id="forecastRow"></div>
+  </div>
+
+  <!-- <footer>
+    Powered by <a href="https://open-meteo.com/" target="_blank">Open-Meteo</a> · Free & Open-Source Weather API · Task-05 Weather App
+  </footer> -->
+</div>
+
+<script>
+// Stars
+const starsEl = document.getElementById('stars');
+for (let i = 0; i < 80; i++) {
+  const s = document.createElement('div');
+  s.className = 'star';
+  s.style.cssText = `left:${Math.random()*100}%;top:${Math.random()*100}%;--dur:${2+Math.random()*4}s;--max-op:${0.2+Math.random()*0.6};animation-delay:${Math.random()*5}s`;
+  starsEl.appendChild(s);
+}
+
+document.getElementById('locationInput').addEventListener('keydown', e => { if (e.key === 'Enter') searchByInput(); });
+
+const WMO = {
+  0:['Clear Sky','☀️'],1:['Mainly Clear','🌤'],2:['Partly Cloudy','⛅'],3:['Overcast','☁️'],
+  45:['Foggy','🌫'],48:['Icy Fog','🌫'],51:['Light Drizzle','🌦'],53:['Drizzle','🌦'],
+  55:['Heavy Drizzle','🌧'],61:['Light Rain','🌧'],63:['Rain','🌧'],65:['Heavy Rain','🌧'],
+  71:['Light Snow','🌨'],73:['Snow','❄️'],75:['Heavy Snow','❄️'],80:['Showers','🌦'],
+  81:['Heavy Showers','⛈'],82:['Violent Showers','⛈'],95:['Thunderstorm','⛈'],99:['Severe Thunderstorm','⛈']
+};
+const getWMO = c => WMO[c] || ['Unknown','🌡'];
+const windDirText = d => ['N','NE','E','SE','S','SW','W','NW'][Math.round(d/45)%8];
+
+// Realistic mock data for popular cities
+const CITIES = {
+  'bengaluru':  { name:'Bengaluru',    sub:'Karnataka, India',          tz:'Asia/Kolkata',     t:26,f:28,c:2, h:62,w:14,wd:220,v:8,cl:45,p:0.0, fc:[{c:1,hi:29,lo:20},{c:2,hi:28,lo:19},{c:3,hi:27,lo:19},{c:61,hi:25,lo:18},{c:63,hi:24,lo:18},{c:2,hi:27,lo:19},{c:1,hi:29,lo:20}] },
+  'bangalore':  { name:'Bengaluru',    sub:'Karnataka, India',          tz:'Asia/Kolkata',     t:26,f:28,c:2, h:62,w:14,wd:220,v:8,cl:45,p:0.0, fc:[{c:1,hi:29,lo:20},{c:2,hi:28,lo:19},{c:3,hi:27,lo:19},{c:61,hi:25,lo:18},{c:63,hi:24,lo:18},{c:2,hi:27,lo:19},{c:1,hi:29,lo:20}] },
+  'mumbai':     { name:'Mumbai',       sub:'Maharashtra, India',        tz:'Asia/Kolkata',     t:31,f:36,c:1, h:75,w:20,wd:270,v:6,cl:20,p:0.0, fc:[{c:1,hi:33,lo:25},{c:2,hi:32,lo:25},{c:80,hi:30,lo:24},{c:63,hi:28,lo:24},{c:2,hi:29,lo:24},{c:1,hi:31,lo:24},{c:0,hi:32,lo:25}] },
+  'delhi':      { name:'New Delhi',    sub:'Delhi, India',              tz:'Asia/Kolkata',     t:22,f:21,c:1, h:40,w:10,wd:310,v:7,cl:10,p:0.0, fc:[{c:0,hi:25,lo:13},{c:1,hi:26,lo:14},{c:2,hi:24,lo:13},{c:3,hi:22,lo:12},{c:1,hi:24,lo:13},{c:0,hi:26,lo:12},{c:0,hi:27,lo:13}] },
+  'new delhi':  { name:'New Delhi',    sub:'Delhi, India',              tz:'Asia/Kolkata',     t:22,f:21,c:1, h:40,w:10,wd:310,v:7,cl:10,p:0.0, fc:[{c:0,hi:25,lo:13},{c:1,hi:26,lo:14},{c:2,hi:24,lo:13},{c:3,hi:22,lo:12},{c:1,hi:24,lo:13},{c:0,hi:26,lo:12},{c:0,hi:27,lo:13}] },
+  'chennai':    { name:'Chennai',      sub:'Tamil Nadu, India',         tz:'Asia/Kolkata',     t:30,f:34,c:1, h:70,w:16,wd:200,v:7,cl:30,p:0.0, fc:[{c:1,hi:32,lo:24},{c:2,hi:31,lo:24},{c:80,hi:29,lo:24},{c:63,hi:27,lo:23},{c:2,hi:29,lo:23},{c:1,hi:31,lo:24},{c:0,hi:32,lo:24}] },
+  'hyderabad':  { name:'Hyderabad',    sub:'Telangana, India',          tz:'Asia/Kolkata',     t:28,f:29,c:2, h:55,w:12,wd:200,v:8,cl:40,p:0.0, fc:[{c:1,hi:31,lo:21},{c:2,hi:30,lo:21},{c:2,hi:29,lo:20},{c:3,hi:28,lo:20},{c:61,hi:26,lo:19},{c:2,hi:28,lo:20},{c:1,hi:30,lo:21}] },
+  'kolkata':    { name:'Kolkata',      sub:'West Bengal, India',        tz:'Asia/Kolkata',     t:27,f:30,c:2, h:72,w:10,wd:180,v:6,cl:50,p:0.0, fc:[{c:2,hi:30,lo:22},{c:3,hi:29,lo:22},{c:80,hi:27,lo:21},{c:61,hi:26,lo:21},{c:2,hi:28,lo:21},{c:1,hi:30,lo:22},{c:2,hi:30,lo:22}] },
+  'pune':       { name:'Pune',         sub:'Maharashtra, India',        tz:'Asia/Kolkata',     t:25,f:26,c:1, h:50,w:14,wd:240,v:9,cl:20,p:0.0, fc:[{c:0,hi:28,lo:18},{c:1,hi:29,lo:18},{c:2,hi:27,lo:18},{c:2,hi:26,lo:17},{c:1,hi:28,lo:18},{c:0,hi:29,lo:18},{c:1,hi:28,lo:18}] },
+  'london':     { name:'London',       sub:'England, United Kingdom',   tz:'Europe/London',    t:8, f:5, c:3, h:82,w:28,wd:240,v:5,cl:90,p:1.2, fc:[{c:61,hi:9,lo:5},{c:63,hi:8,lo:4},{c:3,hi:10,lo:5},{c:2,hi:11,lo:5},{c:1,hi:12,lo:6},{c:3,hi:10,lo:5},{c:61,hi:9,lo:5}] },
+  'new york':   { name:'New York',     sub:'NY, United States',         tz:'America/New_York', t:3, f:-1,c:2, h:55,w:22,wd:290,v:12,cl:30,p:0.0, fc:[{c:1,hi:5,lo:-1},{c:0,hi:6,lo:0},{c:3,hi:7,lo:2},{c:61,hi:6,lo:3},{c:2,hi:5,lo:1},{c:0,hi:4,lo:-2},{c:1,hi:6,lo:-1}] },
+  'tokyo':      { name:'Tokyo',        sub:'Tokyo, Japan',              tz:'Asia/Tokyo',       t:10,f:8, c:1, h:48,w:15,wd:180,v:10,cl:15,p:0.0, fc:[{c:0,hi:12,lo:5},{c:1,hi:13,lo:6},{c:2,hi:11,lo:6},{c:3,hi:10,lo:5},{c:61,hi:9,lo:4},{c:2,hi:11,lo:5},{c:0,hi:13,lo:5}] },
+  'paris':      { name:'Paris',        sub:'Île-de-France, France',     tz:'Europe/Paris',     t:9, f:6, c:3, h:78,w:18,wd:220,v:6,cl:80,p:0.5, fc:[{c:3,hi:10,lo:5},{c:61,hi:9,lo:4},{c:2,hi:11,lo:5},{c:1,hi:12,lo:6},{c:2,hi:11,lo:5},{c:3,hi:10,lo:5},{c:61,hi:9,lo:4}] },
+  'dubai':      { name:'Dubai',        sub:'Dubai, UAE',                tz:'Asia/Dubai',       t:28,f:30,c:0, h:45,w:18,wd:330,v:15,cl:5, p:0.0, fc:[{c:0,hi:30,lo:20},{c:0,hi:31,lo:21},{c:1,hi:30,lo:20},{c:0,hi:31,lo:21},{c:0,hi:32,lo:21},{c:0,hi:31,lo:20},{c:1,hi:30,lo:20}] },
+  'sydney':     { name:'Sydney',       sub:'New South Wales, Australia',tz:'Australia/Sydney', t:24,f:23,c:1, h:65,w:20,wd:150,v:9,cl:25,p:0.0, fc:[{c:1,hi:26,lo:19},{c:2,hi:25,lo:18},{c:3,hi:23,lo:18},{c:61,hi:22,lo:17},{c:2,hi:24,lo:18},{c:1,hi:26,lo:18},{c:0,hi:27,lo:19}] },
+  'singapore':  { name:'Singapore',    sub:'Singapore',                 tz:'Asia/Singapore',   t:29,f:34,c:80,h:85,w:12,wd:180,v:7,cl:70,p:2.5, fc:[{c:80,hi:31,lo:25},{c:63,hi:30,lo:25},{c:81,hi:29,lo:25},{c:80,hi:30,lo:25},{c:2,hi:31,lo:25},{c:80,hi:30,lo:25},{c:63,hi:29,lo:25}] },
+  'berlin':     { name:'Berlin',       sub:'Berlin, Germany',           tz:'Europe/Berlin',    t:4, f:1, c:3, h:80,w:24,wd:260,v:4,cl:95,p:0.8, fc:[{c:3,hi:5,lo:0},{c:61,hi:4,lo:0},{c:2,hi:7,lo:1},{c:1,hi:8,lo:2},{c:3,hi:6,lo:2},{c:61,hi:5,lo:1},{c:3,hi:5,lo:0}] },
+  'los angeles':{ name:'Los Angeles',  sub:'CA, United States',         tz:'America/Los_Angeles',t:18,f:17,c:1,h:55,w:12,wd:270,v:12,cl:20,p:0.0, fc:[{c:0,hi:21,lo:12},{c:1,hi:20,lo:12},{c:2,hi:19,lo:11},{c:1,hi:20,lo:12},{c:0,hi:22,lo:12},{c:0,hi:23,lo:13},{c:1,hi:21,lo:12}] },
+};
+
+function showUI(state) {
+  document.getElementById('loadingMsg').classList.toggle('visible', state==='loading');
+  document.getElementById('errorMsg').classList.toggle('visible', state==='error');
+  document.getElementById('mainCard').classList.toggle('visible', state==='data');
+}
+
+function setBanner(msg, type) {
+  const b = document.getElementById('dataBanner');
+  b.style.display = 'flex';
+  b.className = 'data-banner ' + type;
+  b.innerHTML = msg;
+}
+
+function renderWeather(d, isLive) {
+  showUI('data');
+  document.getElementById('cityName').textContent = d.name;
+  document.getElementById('countryName').textContent = d.sub;
+  try {
+    const now = new Date(new Date().toLocaleString('en-US', { timeZone: d.tz }));
+    document.getElementById('localTime').textContent = now.toLocaleTimeString('en-US',{hour:'2-digit',minute:'2-digit'});
+    document.getElementById('localDate').textContent = now.toLocaleDateString('en-US',{weekday:'long',month:'short',day:'numeric'});
+  } catch {
+    const now = new Date();
+    document.getElementById('localTime').textContent = now.toLocaleTimeString('en-US',{hour:'2-digit',minute:'2-digit'});
+    document.getElementById('localDate').textContent = now.toLocaleDateString('en-US',{weekday:'long',month:'short',day:'numeric'});
+  }
+  const [cond, icon] = getWMO(d.c);
+  document.getElementById('weatherIcon').textContent = icon;
+  document.getElementById('tempDisplay').innerHTML = `${d.t}<sup>°C</sup>`;
+  document.getElementById('conditionText').textContent = cond;
+  document.getElementById('feelsLike').textContent = `Feels like ${d.f}°C`;
+  document.getElementById('humidity').innerHTML = `${d.h}<span class="stat-unit">%</span>`;
+  document.getElementById('windSpeed').innerHTML = `${d.w}<span class="stat-unit">km/h</span>`;
+  document.getElementById('windDir').textContent = windDirText(d.wd);
+  document.getElementById('visibility').innerHTML = `${d.v}<span class="stat-unit">km</span>`;
+  document.getElementById('clouds').innerHTML = `${d.cl}<span class="stat-unit">%</span>`;
+  document.getElementById('precip').innerHTML = `${d.p}<span class="stat-unit">mm</span>`;
+
+  const days = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+  const fc = document.getElementById('forecastRow');
+  fc.innerHTML = '';
+  d.fc.forEach((f,i) => {
+    const date = new Date(Date.now()+i*86400000);
+    const [,fi] = getWMO(f.c);
+    fc.innerHTML += `<div class="forecast-day ${i===0?'today':''}">
+      <div class="fc-day-name">${i===0?'Now':days[date.getDay()]}</div>
+      <div class="fc-icon">${fi}</div>
+      <div class="fc-max">${f.hi}°</div>
+      <div class="fc-min">${f.lo}°</div>
+    </div>`;
+  });
+
+  if (isLive) {
+    setBanner('🟢 &nbsp;Live data from Open-Meteo API', 'live');
+  } else {
+    setBanner('📦 &nbsp;Representative weather data shown. Open this file in a browser with internet access for live data.', 'mock');
+  }
+}
+
+async function tryLiveWeather(lat, lon, name, sub, tz) {
+  const ctrl = new AbortController();
+  setTimeout(() => ctrl.abort(), 5000);
+  const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,relative_humidity_2m,apparent_temperature,precipitation,weather_code,cloud_cover,wind_speed_10m,wind_direction_10m,visibility&daily=weather_code,temperature_2m_max,temperature_2m_min&timezone=auto&forecast_days=7`;
+  const res = await fetch(url, { signal: ctrl.signal });
+  if (!res.ok) throw new Error();
+  const j = await res.json();
+  const c = j.current;
+  // Map to our format
+  const liveData = {
+    name, sub, tz: j.timezone,
+    t: Math.round(c.temperature_2m),
+    f: Math.round(c.apparent_temperature),
+    c: c.weather_code, h: c.relative_humidity_2m,
+    w: Math.round(c.wind_speed_10m), wd: c.wind_direction_10m,
+    v: parseFloat((c.visibility/1000).toFixed(1)),
+    cl: c.cloud_cover, p: c.precipitation,
+    fc: j.daily.time.map((_,i) => ({
+      c: j.daily.weather_code[i],
+      hi: Math.round(j.daily.temperature_2m_max[i]),
+      lo: Math.round(j.daily.temperature_2m_min[i])
+    }))
+  };
+  renderWeather(liveData, true);
+}
+
+async function searchCity(query) {
+  showUI('loading');
+  document.getElementById('dataBanner').style.display = 'none';
+  const key = query.trim().toLowerCase();
+  const mock = CITIES[key];
+
+  // Try live API first with short timeout
+  try {
+    let lat, lon, name, sub, tz;
+    if (mock) {
+      // We have coords for known cities — try direct weather call
+      const coords = {
+        'bengaluru':{lat:12.97,lon:77.59},'bangalore':{lat:12.97,lon:77.59},
+        'mumbai':{lat:19.07,lon:72.87},'delhi':{lat:28.61,lon:77.20},'new delhi':{lat:28.61,lon:77.20},
+        'chennai':{lat:13.08,lon:80.27},'hyderabad':{lat:17.38,lon:78.48},
+        'kolkata':{lat:22.57,lon:88.36},'pune':{lat:18.52,lon:73.85},
+        'london':{lat:51.50,lon:-0.12},'new york':{lat:40.71,lon:-74.00},
+        'tokyo':{lat:35.68,lon:139.69},'paris':{lat:48.85,lon:2.35},
+        'dubai':{lat:25.20,lon:55.27},'sydney':{lat:-33.86,lon:151.20},
+        'singapore':{lat:1.35,lon:103.81},'berlin':{lat:52.52,lon:13.40},
+        'los angeles':{lat:34.05,lon:-118.24}
+      };
+      const co = coords[key];
+      if (co) await tryLiveWeather(co.lat, co.lon, mock.name, mock.sub, mock.tz);
+    } else {
+      // Geocode first
+      const ctrl2 = new AbortController();
+      setTimeout(() => ctrl2.abort(), 5000);
+      const geo = await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(query)}&count=1&language=en&format=json`,{signal:ctrl2.signal});
+      if (!geo.ok) throw new Error();
+      const gj = await geo.json();
+      if (!gj.results?.length) throw new Error('notfound');
+      const loc = gj.results[0];
+      await tryLiveWeather(loc.latitude, loc.longitude, loc.name, `${loc.admin1?loc.admin1+', ':''}${loc.country}`, loc.timezone);
+    }
+    return;
+  } catch(e) {
+    if (e.message === 'notfound') {
+      if (!mock) { showUI('error'); document.getElementById('errorText').textContent = `City "${query}" not found. Try a city from the quick chips above.`; return; }
+    }
+    // Fallback to mock
+    if (mock) {
+      renderWeather(mock, false);
+    } else {
+      showUI('error');
+      document.getElementById('errorText').textContent = `No data for "${query}". Try: Bengaluru, Mumbai, Delhi, London, New York, Tokyo, Dubai, Paris, Sydney, Singapore.`;
+    }
+  }
+}
+
+function loadCity(name) {
+  document.getElementById('locationInput').value = name;
+  searchCity(name);
+}
+
+function searchByInput() {
+  const q = document.getElementById('locationInput').value.trim();
+  if (q) searchCity(q);
+}
+
+function locateMe() {
+  if (!navigator.geolocation) { showUI('error'); document.getElementById('errorText').textContent='Geolocation not supported.'; return; }
+  showUI('loading');
+  navigator.geolocation.getCurrentPosition(async pos => {
+    try {
+      const {latitude:lat,longitude:lon} = pos.coords;
+      // Reverse geocode
+      const ctrl = new AbortController();
+      setTimeout(()=>ctrl.abort(),5000);
+      const r = await fetch(`https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lon}&format=json`,{signal:ctrl.signal});
+      const rd = await r.json();
+      const city = rd.address.city||rd.address.town||rd.address.village||'Your Location';
+      const country = rd.address.country||'';
+      await tryLiveWeather(lat, lon, city, country, 'auto');
+    } catch {
+      // Try to just get weather for coords
+      try {
+        const {latitude:lat,longitude:lon} = pos.coords;
+        await tryLiveWeather(lat, lon, 'Your Location', '', 'auto');
+      } catch {
+        renderWeather(CITIES['bengaluru'], false);
+      }
+    }
+  }, () => { showUI('error'); document.getElementById('errorText').textContent='Location denied. Please search manually.'; });
+}
+
+// Init
+window.addEventListener('load', () => loadCity('Bengaluru'));
+</script>
+</body>
+</html>
